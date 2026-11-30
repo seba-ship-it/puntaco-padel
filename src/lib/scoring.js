@@ -10,6 +10,17 @@
 import { formatDate } from '../data/defaults.js';
 
 export const PAIRS_PER_FECHA = 5;
+
+/**
+ * Un jugador que cambia de grupo a mitad de temporada trae el puntaje del grupo
+ * de origen, reducido por este factor, para que no sea injusto con los de su grupo nuevo.
+ */
+export const CARRY_FACTOR = 0.7;
+
+/** Puntos que se arrastran al grupo nuevo: `points` × 0,7, truncado (107 → 74). */
+export function carryOverPoints(points, factor = CARRY_FACTOR) {
+  return Math.floor((Number(points) || 0) * factor);
+}
 export const MATCHES_PER_FECHA = (PAIRS_PER_FECHA * (PAIRS_PER_FECHA - 1)) / 2; // 10
 
 /** Los 10 cruces de una fecha: todos contra todos entre las 5 parejas. */
@@ -217,6 +228,7 @@ function blankRow(player) {
     ptsTieBreaks: 0, // puntos por derrotas 7-6 y 7-5
     ptsBonus: 0,
     ptsApoyo: 0,
+    ptsArrastre: 0, // puntos traídos de otro grupo (ver carryOverPoints)
     ptsShutout: 0, // bonus/castigo por partidos 6-0 (positivo o negativo)
     derrotas06: 0, // partidos perdidos 0-6 (multa de 5.000 Gs.)
     walkovers: 0, // partidos perdidos por no presentarse (no suman ni restan puntos)
@@ -327,6 +339,19 @@ export function computeStandings(league, groupId) {
   const scoring = league.scoring;
   const rows = new Map();
   group.players.forEach((p) => rows.set(p.id, blankRow(p)));
+  // Puntaje arrastrado de otro grupo (p. ej. un ascenso con 0,7 de sus puntos de B).
+  group.players.forEach((p) => {
+    const carried = Number(p.arrastre) || 0;
+    if (!carried) return;
+    const row = rows.get(p.id);
+    row.ptsArrastre = carried;
+    row.points += carried;
+  });
+
+  // Un titular solo suma en las fechas de SU grupo. Si alguien pasó de grupo
+  // a mitad de temporada (p. ej. B → A), sus fechas viejas en B no cuentan en A:
+  // lo que trae de B va en `arrastre` (con el factor 0,7).
+  const titularDeOtroGrupo = (result, slot) => slotKind(slot) === 'titular' && result.groupId !== groupId;
 
   // Sin filtrar por grupo: un "apoyo" puede venir del otro grupo, y sus puntos
   // deben sumar acá si esa persona es de ESTE grupo. `rows.get(...)` solo
@@ -344,7 +369,7 @@ export function computeStandings(league, groupId) {
             played[pairIdx] += 1;
             slotsForMatch(result, pairIdx, match).forEach((slot) => {
               const row = rows.get(slot?.playerId);
-              if (!row || slotKind(slot) === 'invitado') return;
+              if (!row || slotKind(slot) === 'invitado' || titularDeOtroGrupo(result, slot)) return;
               row.pj += 1;
               row.ppNormal += 1;
               row.walkovers += 1;
@@ -363,7 +388,7 @@ export function computeStandings(league, groupId) {
           slots.forEach((slot, pos) => {
             const kind = slotKind(slot);
             const row = rows.get(slot?.playerId);
-            if (!row || kind === 'invitado') return;
+            if (!row || kind === 'invitado' || titularDeOtroGrupo(result, slot)) return;
 
             // Walkover: cuenta como partido jugado. La pareja que se presentó
             // suma la victoria normal (sin extras); la que no vino, 0 puntos.
@@ -434,7 +459,7 @@ export function computeStandings(league, groupId) {
           if (conInvitado) return;
 
           const row = rows.get(first.playerId);
-          if (!row) return;
+          if (!row || result.groupId !== groupId) return;
           row.fechasPerfectas += 1;
           row.bonus += scoring.fechaPerfecta;
           row.ptsBonus += scoring.fechaPerfecta;

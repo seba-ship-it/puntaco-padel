@@ -200,6 +200,15 @@ function PlayersTab({ group, league, onAddPlayer, onUpdatePlayer, onDeletePlayer
                       </option>
                     ))}
                   </select>
+                  <input
+                    type="number"
+                    min="0"
+                    value={p.arrastre || ''}
+                    placeholder="0"
+                    onChange={(e) => onUpdatePlayer(group.id, p.id, { arrastre: Math.max(0, Number(e.target.value) || 0) })}
+                    title="Puntos arrastrados de otro grupo (al pasar de B a A: 0,7 de sus puntos de B)"
+                    className="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-300 tabular-nums text-right focus:outline-none focus:border-slate-500"
+                  />
                   <span className="text-[10px] text-slate-600 tabular-nums w-16 text-right shrink-0">
                     {count > 0 ? `${count} part.` : 'sin datos'}
                   </span>
