@@ -338,7 +338,12 @@ export function computeStandings(league, groupId) {
 
   const scoring = league.scoring;
   const rows = new Map();
-  group.players.forEach((p) => rows.set(p.id, blankRow(p)));
+  // Un jugador dado de baja (active: false, p. ej. lesionado) no aparece en la tabla.
+  // Sus partidos siguen guardados: si vuelve, se reactiva y su historial vuelve a contar.
+  group.players.forEach((p) => {
+    if (p.active === false) return;
+    rows.set(p.id, blankRow(p));
+  });
   // Puntaje arrastrado de otro grupo (p. ej. un ascenso con 0,7 de sus puntos de B).
   group.players.forEach((p) => {
     const carried = Number(p.arrastre) || 0;
